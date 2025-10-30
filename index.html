@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Drill Timer</title>
+<style>
+  :root{
+    --bg:#0b1220;
+    --card:#0f1724;
+    --accent:#06b6d4;
+    --muted:#94a3b8;
+    --glass: rgba(255,255,255,0.03);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    background: linear-gradient(180deg,#071024 0%, #081227 60%);
+    color:#e6eef6;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    padding:24px;
+  }
+  .wrap{
+    width:900px;
+    max-width:98%;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:14px;
+    padding:22px;
+    box-shadow: 0 8px 30px rgba(2,6,23,0.7);
+    display:grid;
+    grid-template-columns: 1fr 360px;
+    gap:18px;
+  }
+  .main{
+    padding:18px;
+    background:var(--card);
+    border-radius:12px;
+    min-height:320px;
+  }
+  .side{
+    padding:18px;
+    background:var(--card);
+    border-radius:12px;
+    min-height:320px;
+  }
+  h1{margin:0 0 6px;font-size:20px}
+  .subtitle{color:var(--muted);font-size:13px;margin-bottom:18px}
+  .timer{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    gap:10px;
+    padding:12px;
+  }
+  .count{
+    font-size:64px;
+    font-weight:700;
+    letter-spacing:2px;
+  }
+  .phase{
+    font-size:18px;
+    color:var(--accent);
+    font-weight:600;
+  }
+  .set{
+    color:var(--muted);
+    font-size:14px;
+  }
+  .progress{
+    height:12px;
+    width:100%;
+    background:rgba(255,255,255,0.06);
+    border-radius:999px;
+    overflow:hidden;
+    margin-top:12px;
+  }
+  .progress > i{
+    display:block;
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg,var(--accent),#60a5fa);
+    transition:width 0.3s linear;
+  }
+  .controls{
+    display:flex;
+    gap:8px;
+    margin-top:16px;
+  }
+  button{
+    border:0;
+    background:var(--accent);
+    color:#021024;
+    font-weight:700;
+    padding:10px 14px;
+    border-radius:10px;
+    cursor:pointer;
+    box-shadow: 0 6px 18px rgba(6,182,212,0.12);
+  }
+  button.ghost{
+    background:transparent;
+    color:var(--muted);
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  .small{font-size:13px;padding:8px 10px}
+  .settings label{display:block;font-size:13px;margin-top:10px;color:var(--muted)}
+  select,input[type="checkbox"]{margin-top:6px;width:100%;padding:8px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.04);color:inherit}
+  .tiny{font-size:12px;color:var(--muted)}
+  .log{
+    margin-top:12px;
+    font-family:monospace;
+    font-size:13px;
+    color:var(--muted);
+    height:120px;
+    overflow:auto;
+    background:rgba(255,255,255,0.02);
+    padding:8px;border-radius:8px;
+  }
+  footer{color:var(--muted);font-size:12px;margin-top:10px}
+  @media (max-width:880px){
+    .wrap{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+  <div class="wrap" role="application" aria-label="Drill Timer">
+    <div class="main">
+      <h1>Drill Timer</h1>
+      <div class="subtitle">Get ready → Hold (15s) → Rest (20s) — repeat for 10 sets → final rest 2:00</div>
+
+      <div class="timer" id="timer">
+        <div class="phase" id="phaseText">Press Start</div>
+        <div class="count" id="timeDisplay">00:00</div>
+        <div class="set" id="setText">Set 0 / 10</div>
+
+        <div class="progress" title="Phase progress">
+          <i id="progFill"></i>
+        </div>
+
+        <div class="controls" style="margin-top:16px">
+          <button id="startBtn">Start</button>
+          <button id="pauseBtn" class="ghost" disabled>Pause</button>
+          <button id="resetBtn" class="ghost" disabled>Reset</button>
+        </div>
+
+        <div class="tiny" style="margin-top:10px">Next: <span id="nextText">—</span></div>
+
+        <div style="margin-top:12px">
+          <label class="tiny">Progress visualization</label>
+          <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap" id="setsVisual"></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <h2 style="margin:0 0 6px">Settings</h2>
+      <div class="subtitle tiny">Speech, language and sound options</div>
+
+      <div class="settings">
+        <label>Speech language</label>
+        <select id="langSelect" aria-label="speech language">
+          <option value="en-US">English (en-US)</option>
+          <option value="hi-IN">Hindi (hi-IN)</option>
+          <option value="or-IN">Odia (or-IN) — used as Sambalpuri fallback</option>
+        </select>
+
+        <label>Voice preference</label>
+        <select id="genderSelect">
+          <option value="any">Any</option>
+          <option value="female">Female</option>
+          <option value="male">Male</option>
+        </select>
+
+        <label style="margin-top:12px"><input type="checkbox" id="speechToggle" checked> Enable spoken announcements</label>
+        <label><input type="checkbox" id="beepToggle" checked> Play beep on phase change</label>
+
+        <label style="margin-top:12px">Beep volume</label>
+        <input id="beepVol" type="range" min="0" max="1" step="0.01" value="0.5">
+
+        <label style="margin-top:12px">Customize counts (optional)</label>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <input id="getReady" type="number" value="5" min="1" style="width:100%" title="Get ready seconds">
+          <input id="holdTime" type="number" value="15" min="1" style="width:100%" title="Hold seconds">
+          <input id="restTime" type="number" value="20" min="1" style="width:100%" title="Rest seconds">
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <input id="setsCount" type="number" value="10" min="1" style="width:100%" title="Number of sets">
+          <input id="finalRest" type="number" value="120" min="1" style="width:100%" title="Final rest seconds">
+        </div>
+
+        <div style="margin-top:12px">
+          <label class="tiny">Voice selection (available voices for your browser)</label>
+          <select id="voiceList" style="width:100%;margin-top:6px"></select>
+        </div>
+
+        <div class="log" id="log" aria-live="polite">Ready.</div>
+
+        <footer>Tip: Some browsers require you to interact (click) to allow speech & audio. Voice availability depends on OS & browser.</footer>
+      </div>
+    </aside>
+  </div>
+
+<script>
+(function(){
+  // UI elements
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const phaseText = document.getElementById('phaseText');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const setText = document.getElementById('setText');
+  const nextText = document.getElementById('nextText');
+  const progFill = document.getElementById('progFill');
+  const logEl = document.getElementById('log');
+  const setsVisual = document.getElementById('setsVisual');
+
+  const langSelect = document.getElementById('langSelect');
+  const genderSelect = document.getElementById('genderSelect');
+  const speechToggle = document.getElementById('speechToggle');
+  const beepToggle = document.getElementById('beepToggle');
+  const beepVol = document.getElementById('beepVol');
+  const voiceList = document.getElementById('voiceList');
+
+  const getReadyInput = document.getElementById('getReady');
+  const holdInput = document.getElementById('holdTime');
+  const restInput = document.getElementById('restTime');
+  const setsCountInput = document.getElementById('setsCount');
+  const finalRestInput = document.getElementById('finalRest');
+
+  // Default sequence (will read from inputs)
+  function buildSequence(){
+    const seq = [];
+    const getReady = Math.max(1, parseInt(getReadyInput.value)||5);
+    const hold = Math.max(1, parseInt(holdInput.value)||15);
+    const rest = Math.max(1, parseInt(restInput.value)||20);
+    const sets = Math.max(1, parseInt(setsCountInput.value)||10);
+    const finalRest = Math.max(1, parseInt(finalRestInput.value)||120);
+
+    seq.push({phase:'getready', label:'Get ready', seconds:getReady});
+    for(let i=1;i<=sets;i++){
+      seq.push({phase:'hold', label:'Hold', seconds:hold, set:i});
+      // final rest after last set is finalRest
+      if(i===sets){
+        seq.push({phase:'rest', label:'Rest', seconds:finalRest, set:i});
+      } else {
+        seq.push({phase:'rest', label:'Rest', seconds:rest, set:i});
+      }
+    }
+    return seq;
+  }
+
+  let sequence = buildSequence();
+  let currentIndex = 0;
+  let remaining = sequence.length ? sequence[0].seconds : 0;
+  let timer = null;
+  let running = false;
+  let paused = false;
+
+  // WebAudio for beep
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  function beep(duration=0.12, freq=880, vol=0.5){
+    if(!beepToggle.checked) return;
+    try{
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      g.gain.value = vol * parseFloat(beepVol.value);
+      o.connect(g);
+      g.connect(audioCtx.destination);
+      o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+      setTimeout(()=> { o.stop(); }, duration*1000 + 30);
+    }catch(e){
+      // ignore
+    }
+  }
+
+  // Speech synthesis helpers
+  let voices = [];
+  function loadVoices(){
+    voices = speechSynthesis.getVoices() || [];
+    // populate voiceList: show matching language voices first
+    voiceList.innerHTML = '';
+    voices.forEach((v,i)=>{
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = `${v.name} — ${v.lang}${v.default ? ' (default)' : ''}`;
+      voiceList.appendChild(opt);
+    });
+    // try to auto-select a recommended voice
+    syncVoiceSelection();
+  }
+  function syncVoiceSelection(){
+    // pick a voice matching current lang & gender preference
+    const lang = langSelect.value;
+    const pref = genderSelect.value; // any, male, female
+    // try to find voice
+    let matchIndex = -1;
+    // First try voices that include the language code
+    const sameLang = voices.filter(v=>v.lang && v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+    function nameSuggestsGender(name, pref){
+      if(pref==='any') return true;
+      const n = (name||'').toLowerCase();
+      if(pref==='female') return /female|woman|zira|zira|susanna|amy|emma|samantha|alloy/.test(n);
+      if(pref==='male') return /male|man|david|mark|alex|john|pierre|fred|ryan|matt/.test(n);
+      return true;
+    }
+    // try sameLang + gender
+    for(const v of sameLang){
+      if(nameSuggestsGender(v.name, pref)){
+        matchIndex = voices.indexOf(v);
+        break;
+      }
+    }
+    if(matchIndex === -1 && sameLang.length) matchIndex = voices.indexOf(sameLang[0]);
+    if(matchIndex === -1 && voices.length) matchIndex = 0;
+    if(matchIndex !== -1){
+      // select it
+      for(let i=0;i<voiceList.options.length;i++){
+        if(parseInt(voiceList.options[i].value) === matchIndex){
+          voiceList.selectedIndex = i;
+          break;
+        }
+      }
+    }
+  }
+
+  function speak(text, langOverride){
+    if(!speechToggle.checked) return;
+    if(!('speechSynthesis' in window)) return;
+    const utter = new SpeechSynthesisUtterance(text);
+    const lang = langOverride || langSelect.value;
+    utter.lang = lang;
+    // pick voice from selection if any
+    const selIndex = parseInt(voiceList.value);
+    if(!isNaN(selIndex) && voices[selIndex]) utter.voice = voices[selIndex];
+    utter.rate = 1;
+    // try to resume audio context if suspended (some browsers require user interaction)
+    if(audioCtx.state === 'suspended'){
+      audioCtx.resume().catch(()=>{});
+    }
+    try{
+      speechSynthesis.cancel(); // cancel previous to avoid stacking
+      speechSynthesis.speak(utter);
+    }catch(e){ console.warn('speak failed', e); }
+  }
+
+  // Display helpers
+  function formatTime(sec){
+    const m = Math.floor(sec/60);
+    const s = Math.floor(sec%60);
+    return `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+  }
+
+  function updateUI(){
+    const current = sequence[currentIndex] || null;
+    if(!current){
+      phaseText.textContent = 'Finished';
+      timeDisplay.textContent = '00:00';
+      setText.textContent = `Set ${sequence.length?sequence[sequence.length-1].set||0:0} / ${parseInt(setsCountInput.value||10)}`;
+      nextText.textContent = '—';
+      progFill.style.width = '100%';
+      startBtn.disabled = false;
+      pauseBtn.disabled = true;
+      resetBtn.disabled = false;
+      return;
+    }
+    phaseText.textContent = current.label.toUpperCase();
+    timeDisplay.textContent = formatTime(remaining);
+    setText.textContent = current.set ? `Set ${current.set} / ${parseInt(setsCountInput.value||10)}` : `Set 0 / ${parseInt(setsCountInput.value||10)}`;
+    // compute progress of phase
+    const pct = ((current.seconds - remaining) / current.seconds) * 100;
+    progFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    // next
+    const next = sequence[currentIndex+1];
+    nextText.textContent = next ? `${next.label}${next.set ? ' (Set '+next.set+')' : ''}` : '—';
+    startBtn.disabled = running;
+    pauseBtn.disabled = !running;
+    resetBtn.disabled = false;
+    // visual sets (highlight completed sets)
+    renderSetsVisual();
+  }
+
+  function renderSetsVisual(){
+    const totalSets = parseInt(setsCountInput.value||10);
+    setsVisual.innerHTML = '';
+    for(let i=1;i<=totalSets;i++){
+      const el = document.createElement('div');
+      el.style.width='30px'; el.style.height='30px';
+      el.style.borderRadius='6px';
+      el.style.display='flex'; el.style.alignItems='center'; el.style.justifyContent='center';
+      el.style.fontSize='12px';
+      el.style.background='rgba(255,255,255,0.03)';
+      el.style.color='var(--muted)';
+      el.style.border='1px solid rgba(255,255,255,0.02)';
+      if(sequence[currentIndex] && sequence[currentIndex].set >= i && sequence[currentIndex].phase === 'rest' && sequence[currentIndex].set === i){
+        // just completed rest for set i — mark as done
+        el.style.background='linear-gradient(90deg,var(--accent),#60a5fa)';
+        el.style.color='#021024';
+      } else {
+        // if any earlier rest completed
+        let done = false;
+        // find index of the rest for set i
+        for(let k=0;k<sequence.length;k++){
+          const s = sequence[k];
+          if(s.phase==='rest' && s.set === i){
+            if(k < currentIndex) done = true;
+            break;
+          }
+        }
+        if(done){
+          el.style.background='linear-gradient(90deg,var(--accent),#60a5fa)';
+          el.style.color='#021024';
+        }
+      }
+      el.textContent = i;
+      setsVisual.appendChild(el);
+    }
+  }
+
+  function log(msg){
+    const now = new Date();
+    logEl.textContent = `${now.toLocaleTimeString()} — ${msg}\n` + logEl.textContent;
+  }
+
+  // Timer tick
+  function startTimer(){
+    if(running) return;
+    running = true;
+    paused = false;
+    startBtn.disabled = true;
+    pauseBtn.disabled = false;
+    resetBtn.disabled = false;
+
+    // ensure audio context resumed on first user-triggered start
+    if(audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{});
+
+    timer = setInterval(()=>{
+      if(paused) return;
+      if(!sequence[currentIndex]) {
+        // finished
+        stopTimer();
+        updateUI();
+        return;
+      }
+      remaining -= 1;
+      if(remaining < 0) remaining = 0;
+      updateUI();
+      // when remaining hits 0 -> advance after small delay (to ensure UI shows 00:00)
+      if(remaining === 0){
+        // action on phase end
+        const ended = sequence[currentIndex];
+        log(`${ended.label}${ended.set ? ' (Set '+ended.set+')' : ''} finished`);
+        // beep & announce
+        beep(0.12, 880, 0.6);
+        if(speechToggle.checked){
+          // short phrase for completion
+          speak(`${ended.label} finished${ended.set ? ' for set ' + ended.set : ''}`);
+        }
+        // advance to next index
+        currentIndex++;
+        if(sequence[currentIndex]){
+          remaining = sequence[currentIndex].seconds;
+          // announce new phase
+          const next = sequence[currentIndex];
+          const speakText = next.set ? `${next.label} set ${next.set}` : next.label;
+          setTimeout(()=>{
+            beep(0.08, next.phase === 'hold' ? 660 : 880, 0.35);
+            speak(speakText);
+            log(`Started ${next.label}${next.set ? ' (Set '+next.set+')' : ''} — ${formatTime(next.seconds)}`);
+            updateUI();
+          }, 250);
+        } else {
+          // finished entire sequence
+          stopTimer();
+          setTimeout(()=> {
+            speak('Drill complete. Well done!');
+            log('Drill complete.');
+            updateUI();
+          }, 300);
+        }
+      }
+    }, 1000);
+  }
+
+  function pauseTimer(){
+    paused = !paused;
+    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    log(paused ? 'Paused' : 'Resumed');
+  }
+
+  function stopTimer(){
+    running = false;
+    paused = false;
+    if(timer) { clearInterval(timer); timer = null; }
+    startBtn.disabled = false;
+    pauseBtn.disabled = true;
+    pauseBtn.textContent = 'Pause';
+  }
+
+  function resetAll(){
+    stopTimer();
+    sequence = buildSequence();
+    currentIndex = 0;
+    remaining = sequence.length ? sequence[0].seconds : 0;
+    updateUI();
+    log('Reset');
+  }
+
+  // start behavior: if not started yet, speak the first phase
+  startBtn.addEventListener('click', ()=>{
+    // refresh sequence in case user changed times
+    sequence = buildSequence();
+    // if at the very start or after reset: initialize
+    if(!running && (!sequence[currentIndex] || currentIndex === 0 && remaining === sequence[0].seconds)){
+      currentIndex = 0;
+      remaining = sequence[0].seconds;
+      // Announce first phase
+      const first = sequence[0];
+      speak(first.label + ' ' + first.seconds + ' seconds');
+      beep(0.08, 880, 0.5);
+      log(`Starting: ${first.label} — ${formatTime(first.seconds)}`);
+    }
+    startTimer();
+    updateUI();
+  });
+
+  pauseBtn.addEventListener('click', ()=>{
+    pauseTimer();
+  });
+
+  resetBtn.addEventListener('click', ()=>{
+    resetAll();
+  });
+
+  // settings events
+  [getReadyInput, holdInput, restInput, setsCountInput, finalRestInput].forEach(inp=>{
+    inp.addEventListener('change', ()=>{
+      // rebuild sequence but don't reset running timer; if user changes while running, we keep currentIndex/time
+      sequence = buildSequence();
+      // ensure currentIndex still valid
+      if(currentIndex >= sequence.length) currentIndex = sequence.length - 1;
+      remaining = Math.min(remaining, sequence[currentIndex].seconds);
+      updateUI();
+    });
+  });
+
+  langSelect.addEventListener('change', ()=>{
+    syncVoiceSelection();
+    log('Language changed to ' + langSelect.value);
+  });
+  genderSelect.addEventListener('change', ()=>{
+    syncVoiceSelection();
+    log('Voice preference changed to ' + genderSelect.value);
+  });
+  speechToggle.addEventListener('change', ()=> log('Speech ' + (speechToggle.checked ? 'enabled' : 'disabled')));
+  beepToggle.addEventListener('change', ()=> log('Beep ' + (beepToggle.checked ? 'enabled' : 'disabled')));
+
+  // voice list changed
+  voiceList.addEventListener('change', ()=> {
+    log('Voice changed');
+  });
+
+  // load voices when available
+  if('speechSynthesis' in window){
+    loadVoices();
+    if(typeof speechSynthesis.onvoiceschanged !== 'undefined'){
+      speechSynthesis.onvoiceschanged = loadVoices;
+    }
+  } else {
+    log('SpeechSynthesis not supported in this browser.');
+  }
+
+  // populate initial UI
+  sequence = buildSequence();
+  remaining = sequence.length ? sequence[0].seconds : 0;
+  updateUI();
+  renderSetsVisual();
+
+  // initial log
+  log('Ready. Press Start to begin the drill.');
+
+  // keyboard shortcuts
+  document.addEventListener('keydown', (e)=>{
+    if(e.code === 'Space'){
+      e.preventDefault();
+      if(!running) startBtn.click();
+      else pauseBtn.click();
+    } else if(e.key === 'r' || e.key === 'R'){
+      resetBtn.click();
+    }
+  });
+
+})(); // IIFE
+</script>
+</body>
+</html>
